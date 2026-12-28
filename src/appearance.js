@@ -148,6 +148,12 @@ function resolveScheme(mode) {
   return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+function defaultPalette(scheme) {
+  return scheme === 'dark'
+    ? { bg: '#0f0f0f', fg: '#fcfcfc', accent: '#0285ff' }
+    : { bg: '#ffffff', fg: '#0d0d0d', accent: '#2b68cb' };
+}
+
 function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE) || 'null');
@@ -162,15 +168,25 @@ function createAppearance(ctx) {
   let custom = null;
   const savedState = loadState();
   // 只有用户动过外观才接管宿主明暗；首次启用保持 DSH 自己的外观选择。
+  const nativeTheme = typeof ctx?.theme?.setTheme === 'function' && typeof ctx.theme.getTheme === 'function';
   let managed = savedState !== null;
+  let offTheme;
+  const hostMode = snapshot => ['light', 'dark', 'system'].includes(snapshot?.preference)
+    ? snapshot.preference : snapshot?.active?.colorScheme;
   let state = Object.assign({ preset: 'default', mode: 'system', font: 'system', density: 'standard', sidebarWidth: 264 }, savedState || {});
   if (state.density !== 'compact') state.density = 'standard';
   if (![216, 264, 312].includes(Number(state.sidebarWidth))) state.sidebarWidth = 264;
   state.sidebarWidth = Number(state.sidebarWidth);
-  if (!Array.isArray(state.customLight)) custom = null; else custom = { light: state.customLight, dark: state.customDark };
+  const validPalette = colors => ['bg', 'fg', 'accent'].every(key => /^#[0-9a-f]{6}$/i.test(colors?.[key]));
+  if (state.preset === 'custom') {
+    if (validPalette(state.customLight) && validPalette(state.customDark)) {
+      custom = { light: state.customLight, dark: state.customDark };
+    } else state.preset = 'default';
+  }
   if (!managed && typeof document !== 'undefined' && typeof document.body?.getAttribute === 'function') {
     state.mode = document.body.getAttribute('data-ds-dark-theme') !== null ? 'dark' : 'light';
   }
+  if (nativeTheme) state.mode = hostMode(ctx.theme.getTheme()) ?? state.mode;
   let media = null;
 
   const notify = () => { for (const listener of [...listeners]) { try { listener(); } catch {} } };
@@ -219,8 +235,8 @@ function createAppearance(ctx) {
     applyFont();
     // 密度：只影响自有 rail 与设置页尺寸，不动宿主消息排版。
     if (typeof body.setAttribute === 'function') body.setAttribute('data-dsc-density', state.density);
-    // 用户动过外观后才接管明暗：与 dsh-theme 一样写宿主实际读取的标记。
-    if (managed) setDark(scheme === 'dark');
+    // 宿主会在更新令牌时重置明暗标记。只有缺少主题服务时才自己写标记。
+    if (!nativeTheme && managed) setDark(scheme === 'dark');
     if (packId && pack) {
       setAppearance(null);
       if (style) style.textContent = '';
@@ -245,14 +261,19 @@ function createAppearance(ctx) {
 
   const applyAndMaybeWrite = () => { apply(); write(); notify(); };
 
-  const setMode = mode => { managed = true; state = { ...state, mode }; applyAndMaybeWrite(); };
+  const setMode = mode => {
+    managed = true;
+    state = { ...state, mode };
+    if (nativeTheme) ctx.theme.setTheme(mode);
+    applyAndMaybeWrite();
+  };
   const setPreset = preset => { managed = true; custom = null; state = { ...state, preset }; applyAndMaybeWrite(); };
   const setColor = (key, value) => {
     managed = true;
     const scheme = resolveScheme(state.mode);
     if (!custom) {
-      const base = tripleFor(state.preset, scheme) || (scheme === 'dark' ? { bg: '#191724', fg: '#E0DEF4', accent: '#EBBCBA' } : { bg: '#FAF4ED', fg: '#575279', accent: '#D7827E' });
-      custom = { light: { ...base }, dark: { ...base } };
+      const palette = mode => ({ ...(tripleFor(state.preset, mode) || defaultPalette(mode)) });
+      custom = { light: palette('light'), dark: palette('dark') };
     }
     custom[scheme] = { ...custom[scheme], [key]: value };
     state = { ...state, preset: 'custom' };
@@ -275,9 +296,10 @@ function createAppearance(ctx) {
   const reset = () => {
     custom = null;
     managed = false;
-    state = { preset: 'default', mode: 'system', font: 'system' };
+    state = { preset: 'default', mode: 'system', font: 'system', density: 'standard', sidebarWidth: 264 };
     try { localStorage.removeItem(APPEARANCE_STORAGE); } catch {}
     apply();
+    if (nativeTheme) { state.mode = hostMode(ctx.theme.getTheme()) ?? 'system'; notify(); return; }
     // 复位后把明暗标记交还宿主当前偏好。
     try {
       const scheme = ctx?.theme?.getTheme?.()?.active?.colorScheme;
@@ -286,22 +308,22 @@ function createAppearance(ctx) {
     notify();
   };
 
+  const onSystemChange = () => { if (state.mode === 'system') { apply(); notify(); } };
   const watchSystem = () => {
     if (typeof matchMedia !== 'function') return;
     media = matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => { if (state.mode === 'system') apply(); };
-    media.addEventListener?.('change', onChange);
+    media.addEventListener?.('change', onSystemChange);
   };
-  // 原生外观仍可被设置页改动：用户动过外观后，把宿主写回的明暗标记纠回本页的选择。
-  let observer = null;
+  // 同步原生设置页的选择。令牌变化也会触发 theme/change，相同模式不能再次写入。
   const watchHostScheme = () => {
-    if (typeof MutationObserver !== 'function' || typeof document.body?.hasAttribute !== 'function') return;
-    observer = new MutationObserver(() => {
-      if (!managed) return;
-      const want = resolveScheme(state.mode) === 'dark';
-      if (document.body.hasAttribute('data-ds-dark-theme') !== want) apply();
+    if (!nativeTheme || typeof ctx.on !== 'function') return;
+    offTheme = ctx.on('theme/change', snapshot => {
+      const mode = hostMode(snapshot);
+      if (!mode || mode === state.mode) return;
+      state = { ...state, mode };
+      apply();
+      notify();
     });
-    observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
   };
 
   return {
@@ -314,14 +336,15 @@ function createAppearance(ctx) {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     mount() { watchSystem(); watchHostScheme(); apply(); },
     unmount() {
-      observer?.disconnect(); observer = null;
-      media?.removeEventListener?.('change', () => {});
+      offTheme?.(); offTheme = null;
+      media?.removeEventListener?.('change', onSystemChange);
       if (style) { style.remove(); style = null; }
       document.body?.removeAttribute?.('data-dsh-appearance');
       document.body?.removeAttribute?.('data-dsc-density');
       document.body?.style?.removeProperty?.('--cx-font-sans');
       document.body?.style?.removeProperty?.('--dsh-font-family-text');
       document.body?.style?.removeProperty?.('font-family');
+      if (nativeTheme) return;
       // 交还明暗控制权：按宿主主题快照恢复标记。
       try {
         const scheme = ctx?.theme?.getTheme?.()?.active?.colorScheme;
@@ -386,13 +409,31 @@ function useAppearanceState() {
   return appearance;
 }
 
+// 编辑过程中保留尚未输完的十六进制值，提交或失焦时再应用。
+function AppearanceHex({ label, value, onCommit }) {
+  const [draft, setDraft] = useState(null);
+  return h('input', {
+    type: 'text', className: 'dsc-appearance-hex', value: draft ?? value, spellCheck: false,
+    'aria-label': label + ' HEX', maxLength: 7,
+    onChange: event => setDraft(event.target.value),
+    onBlur: () => {
+      const rgb = draft !== null && parseHex(draft);
+      setDraft(null);
+      if (rgb) onCommit(rgbHex(rgb));
+    },
+    onKeyDown: event => {
+      if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+      if (event.key === 'Escape') { event.stopPropagation(); setDraft(null); }
+    }
+  });
+}
+
 function AppearancePage() {
   const appearance = useAppearanceState();
   if (!appearance) return null;
   const state = appearance.getState();
-  const custom = appearance.getCustom();
   const scheme = resolveScheme(state.mode);
-  const triple = custom ? custom[scheme] : (appearance.presets.find(row => row.id === state.preset)?.[scheme] ?? appearance.getTriple() ?? { bg: '#111111', fg: '#fcfcfc', accent: '#0285ff' });
+  const triple = appearance.getTriple() ?? defaultPalette(scheme);
   const pack = getThemePack();
   const packThemes = pack ? pack.themes : [];
   const active = state.preset;
@@ -406,10 +447,10 @@ function AppearancePage() {
     h('span', { className: 'dsc-appearance-row-label' }, label),
     h('span', { className: 'dsc-appearance-color' },
       h('input', { type: 'color', className: 'dsc-appearance-swatch', value: triple[key], 'aria-label': label, onChange: event => appearance.setColor(key, event.target.value) }),
-      h('input', { type: 'text', className: 'dsc-appearance-hex', value: triple[key], spellCheck: false, onChange: event => { if (parseHex(event.target.value)) appearance.setColor(key, rgbHex(parseHex(event.target.value))); } })));
+      h(AppearanceHex, { label, value: triple[key], onCommit: value => appearance.setColor(key, value) })));
   return h('div', { className: 'dsc-ui dsc-appearance' },
     h('h2', { className: 'dsc-appearance-title' }, '外观'),
-    h('p', { className: 'dsc-appearance-note' }, '配色与字体由本插件接管；「DeepSeek 默认」只清空覆盖，不会卸载插件。'),
+    h('p', { className: 'dsc-appearance-note' }, '配色与字体即时生效，浅色和深色可分别调色。'),
     h('div', { className: 'dsc-appearance-group' },
       h('div', { className: 'dsc-appearance-group-title' }, '模式'),
       h('div', { className: 'dsc-appearance-modes', role: 'radiogroup', 'aria-label': '模式' },
@@ -418,7 +459,7 @@ function AppearancePage() {
           className: 'dsc-appearance-mode' + (state.mode === id ? ' is-active' : ''),
           onClick: () => appearance.setMode(id)
         },
-        h('span', { className: 'dsc-appearance-mode-preview', 'data-mode': id === 'system' ? scheme : id }, h('i', null), h('i', null), h('i', null)),
+        h('span', { className: 'dsc-appearance-mode-preview', 'aria-hidden': true, 'data-mode': id }, h('i', null), h('i', null), h('i', null)),
         h('span', { className: 'dsc-appearance-mode-label' }, label))))),
     h('div', { className: 'dsc-appearance-group' },
       h('div', { className: 'dsc-appearance-group-title' }, '界面'),
@@ -436,7 +477,7 @@ function AppearancePage() {
       h('div', { className: 'dsc-appearance-group-title' }, '主题'),
       h('div', { className: 'dsc-appearance-themes' },
         appearance.presets.map(preset => {
-          const colors = preset[scheme] || (preset.id === 'default' ? { bg: scheme === 'dark' ? '#0f0f0f' : '#ffffff', fg: scheme === 'dark' ? '#fcfcfc' : '#0d0d0d', accent: scheme === 'dark' ? '#0285ff' : '#2b68cb' } : null);
+          const colors = preset[scheme] || defaultPalette(scheme);
           return h('button', {
             key: preset.id, type: 'button', 'aria-pressed': active === preset.id,
             className: 'dsc-appearance-theme' + (active === preset.id ? ' is-active' : ''),

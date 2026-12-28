@@ -109,6 +109,41 @@ test('运行时写入、切换明暗、自定义颜色与字体，并可复位',
   assert.match(bodyStyle.get('--cx-font-sans') || '', /Inter/, '字体写入 CSS 变量');
   assert.match(String(bodyStyle.get('font-family') || ''), /Inter/, '字体写入 body');
 
+  const restored = plugin.fixture.createAppearance({});
+  assert.equal(restored.getTriple().accent, '#123456', '重启恢复自定义深色');
+  restored.setMode('light');
+  assert.equal(restored.getTriple().accent, '#D7827E', '首次自定义时保留另一模式的原配色');
+  restored.setColor('accent', '#335599');
+  restored.setMode('dark');
+  assert.equal(restored.getTriple().accent, '#123456', '切换浅色后不覆盖深色');
+  restored.unmount();
+
+  let onTheme;
+  let writes = 0;
+  const native = plugin.fixture.createAppearance({
+    theme: {
+      getTheme: () => ({ preference: 'light' }),
+      setTheme(mode) { writes++; onTheme({ preference: mode }); }
+    },
+    on(name, callback) {
+      assert.equal(name, 'theme/change');
+      onTheme = callback;
+      return () => { onTheme = null; };
+    }
+  });
+  attributes.delete('data-ds-dark-theme');
+  native.mount();
+  assert.equal(native.getState().mode, 'light', '启动时遵循宿主模式');
+  native.setMode('dark');
+  assert.equal(writes, 1);
+  assert.equal(attributes.has('data-ds-dark-theme'), false, '宿主拥有明暗标记');
+  onTheme({ preference: 'dark' });
+  onTheme({ preference: 'light' });
+  assert.equal(native.getState().mode, 'light');
+  assert.equal(writes, 1, '主题变更通知不回写');
+  native.unmount();
+  assert.equal(onTheme, null);
+
   appearance.reset();
   assert.equal(attributes.has('data-dsh-appearance'), false, '复位后撤掉属性');
   assert.equal(styles[0].textContent, '', '复位后清空样式');

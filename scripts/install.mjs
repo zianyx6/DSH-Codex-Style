@@ -197,15 +197,29 @@ const originalPackage = '@xinxing1708/dsh-codex-style';
   }
 }
 let previousTarget;
+let previousDirectory;
 let previousName;
 let previousLinkPath;
-// 仅迁移本安装器管理的旧包；npm 上的同名第三方包不能按版本号认领。
+// 只升级受管链接或可核实的本地 file: 副本，保留原始来源目录。
 for (const name of new Set([manifest.name])) {
   const candidatePath = resolve(profile, 'node_modules', name);
   const previousDependency = config.dependencies?.[name];
   const previousLink = await lstat(candidatePath).catch(e => { if (e.code === 'ENOENT') return null; throw e; });
   if (!previousDependency && !previousLink) continue;
   if (!previousDependency) throw new Error('node_modules 中已存在同名路径，停止以免覆盖：' + name);
+  if (previousDependency.startsWith('file:') && previousLink?.isDirectory() && !previousLink.isSymbolicLink()) {
+    const localSource = resolve(profile, previousDependency.slice(5));
+    const installed = await readFile(resolve(candidatePath, 'package.json'));
+    const pkg = JSON.parse(installed);
+    if (pkg.name !== name || pkg.repository?.url !== manifest.repository.url ||
+        !installed.equals(await readFile(resolve(localSource, 'package.json')))) {
+      throw new Error('本地插件来源与已安装副本不匹配，未改 profile。');
+    }
+    previousDirectory = resolve(backup, 'previous-package');
+    previousName = name;
+    previousLinkPath = candidatePath;
+    continue;
+  }
   if (!previousDependency.startsWith('link:') || !previousLink?.isSymbolicLink()) throw new Error('同名安装不是本插件的本地链接，请人工核对。');
   const candidateTarget = await realpath(candidatePath);
   const managedRelative = relative(resolve(dshRoot, 'dsh-codex-style-enhanced'), candidateTarget);
@@ -231,7 +245,7 @@ await mkdir(backup, { recursive: true });
 for (const entry of originals) await writeFile(resolve(backup, entry.path.split(/[\\/]/).pop()), entry.bytes);
 await mkdir(resolve(target, 'lib'), { recursive: true });
 await mkdir(resolve(target, 'licenses'), { recursive: true });
-for (const file of ['package.json', 'cordis.patch.yml', 'skin.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'licenses/DeepSeek-Harness-LICENSE', 'lib/client.js', 'lib/host.js', 'lib/skills-host.js', 'lib/community-environment.js', 'lib/behavior.js', 'lib/body.js', 'lib/header.js', 'lib/navigation.js', 'lib/image-annotations.js', 'lib/image-annotations-host.js', 'scripts/rollback.mjs', 'prompts/work-guidelines.md', 'locale/behavior/en.json', 'locale/behavior/zh.json', 'locale/body/en.json', 'locale/body/zh.json', 'locale/header/en.json', 'locale/header/zh.json', 'locale/navigation/en.json', 'locale/navigation/zh.json', 'locale/image-annotations/en.json', 'locale/image-annotations/zh.json']) {
+for (const file of ['package.json', 'cordis.patch.yml', 'skin.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'licenses/DeepSeek-Harness-LICENSE', 'licenses/dsh-theme-LICENSE', 'lib/client.js', 'lib/host.js', 'lib/skills-host.js', 'lib/community-environment.js', 'lib/behavior.js', 'lib/body.js', 'lib/header.js', 'lib/navigation.js', 'lib/image-annotations.js', 'lib/image-annotations-host.js', 'scripts/rollback.mjs', 'prompts/work-guidelines.md', 'locale/behavior/en.json', 'locale/behavior/zh.json', 'locale/body/en.json', 'locale/body/zh.json', 'locale/header/en.json', 'locale/header/zh.json', 'locale/navigation/en.json', 'locale/navigation/zh.json', 'locale/image-annotations/en.json', 'locale/image-annotations/zh.json']) {
   await mkdir(dirname(resolve(target, file)), { recursive: true });
   await copyFile(resolve(source, file), resolve(target, file));
 }
@@ -272,17 +286,18 @@ if (!header.test(lockBefore)) throw new Error('未识别 desktop 锁文件结构
 const lockEntry = `      '${manifest.name}':${eol}        specifier: ${localLink}${eol}        version: ${localLink}${eol}`;
 const escapedPreviousName = (previousName || manifest.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const previousLockEntry = new RegExp(`^      (?:'${escapedPreviousName}'|"${escapedPreviousName}"|${escapedPreviousName}):\\r?\\n        specifier: [^\\r\\n]+\\r?\\n        version: [^\\r\\n]+(?:\\r?\\n|$)`, 'm');
-if (previousTarget && !previousLockEntry.test(lockBefore)) throw new Error('未识别旧插件锁文件条目；未改 profile。');
-const lockFinal = previousTarget ? lockBefore.replace(previousLockEntry, () => lockEntry) : lockBefore.replace(header, match => match + lockEntry);
+if (previousName && !previousLockEntry.test(lockBefore)) throw new Error('未识别旧插件锁文件条目；未改 profile。');
+const lockFinal = previousName ? lockBefore.replace(previousLockEntry, () => lockEntry) : lockBefore.replace(header, match => match + lockEntry);
 outputs.push(Buffer.from(lockFinal));
 }
-const receipt = { name: manifest.name, version: manifest.version, runtimeVersion: runtime.desktopVersion, runtimePath, target, previousTarget, previousName, previousLinkPath, linkPath, profile, backup, files: originals.map((entry, index) => ({ path: entry.path, backup: resolve(backup, entry.path.split(/[\\/]/).pop()), before: hash(entry.bytes), after: hash(outputs[index]) })), clientHash: hash(await readFile(resolve(target, 'lib/client.js'))) };
+const receipt = { name: manifest.name, version: manifest.version, runtimeVersion: runtime.desktopVersion, runtimePath, target, previousTarget, previousDirectory, previousName, previousLinkPath, linkPath, profile, backup, files: originals.map((entry, index) => ({ path: entry.path, backup: resolve(backup, entry.path.split(/[\\/]/).pop()), before: hash(entry.bytes), after: hash(outputs[index]) })), clientHash: hash(await readFile(resolve(target, 'lib/client.js'))) };
 await writeFile(resolve(backup, 'installation.json'), JSON.stringify(receipt, null, 2) + '\n');
 await copyFile(resolve(source, 'scripts/rollback.mjs'), resolve(backup, 'rollback.mjs'));
 try {
   if (!originals[2] && await lstat(lockPath).catch(error => { if (error.code === 'ENOENT') return null; throw error; })) throw new Error('安装前新增了锁文件，请重试；未改 profile。');
   for (const entry of receipt.files) if (hash(await readFile(entry.path)) !== entry.before) throw new Error('安装前配置发生更改，停止：' + entry.path);
   await mkdir(dirname(linkPath), { recursive: true });
+  if (previousDirectory) await rename(previousLinkPath, previousDirectory);
   if (previousTarget) await unlink(previousLinkPath);
   await symlink(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
   for (let i = 0; i < originals.length; i++) {
@@ -294,6 +309,7 @@ try {
   for (const entry of receipt.files) if (hash(await readFile(entry.path)) === entry.after) await copyFile(entry.backup, entry.path);
   const linked = await realpath(linkPath).catch(e => { if (e.code === 'ENOENT') return null; throw e; });
   if (linked && resolve(linked) === target) await unlink(linkPath);
+  if (previousDirectory && (!linked || resolve(linked) === target)) await rename(previousDirectory, previousLinkPath);
   if (previousTarget && !(await lstat(previousLinkPath).catch(e => { if (e.code === 'ENOENT') return null; throw e; }))) await symlink(previousTarget, previousLinkPath, process.platform === 'win32' ? 'junction' : 'dir');
   throw error;
 }

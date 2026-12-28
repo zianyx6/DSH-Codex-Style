@@ -6,10 +6,10 @@
 
 Codex 风格界面 · 个性化外观 · 个人主页 · Remote 工作台
 
-[English](README.en.md) · [下载](https://github.com/zianyx6/DSH-Codex-Style/releases) · [使用指南](docs/user-guide.md) · [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/zianyx6/DSH-Codex-Style/issues)
+[English](README.en.md) · [下载](https://github.com/zianyx6/DSH-Codex-Style/releases/latest) · [使用指南](docs/user-guide.md) · [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/zianyx6/DSH-Codex-Style/issues)
 
 ![MIT License](https://img.shields.io/badge/license-MIT-555555)
-![DSH 0.2.x](https://img.shields.io/badge/DSH-0.2.x-555555)
+![DSH 0.2.x + 0.4.0](https://img.shields.io/badge/DSH-0.2.x%20%2B%200.4.0-555555)
 
 </div>
 
@@ -42,7 +42,7 @@ Codex 风格界面 · 个性化外观 · 个人主页 · Remote 工作台
 
 **Windows ZIP 安装（推荐）**
 
-1. 前往 [Releases](https://github.com/zianyx6/DSH-Codex-Style/releases)，下载增强版 ZIP。
+1. 前往 [Releases](https://github.com/zianyx6/DSH-Codex-Style/releases/latest)，下载增强版 ZIP。
 2. 完全退出 DSH，解压安装包。
 3. 运行 `install.cmd`（需要 Node.js 20 或更高版本）。
 4. 重新启动 DSH。
@@ -51,7 +51,7 @@ Codex 风格界面 · 个性化外观 · 个人主页 · Remote 工作台
 
 | 环境 | 要求 |
 | --- | --- |
-| DSH | `>=0.2.1-rc.2 <0.3.0-0` |
+| DSH | `>=0.2.1-rc.2 <0.3.0-0` 或 `>=0.4.0-rc.1 <0.4.1-0` |
 | Node.js | 20+（安装器） |
 | 平台 | Windows 安装器；Web 与桌面客户端加载 |
 

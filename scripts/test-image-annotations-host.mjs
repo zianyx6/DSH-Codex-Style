@@ -5,7 +5,7 @@
 //    验证编号、快照、持久化、去重、清理与 Remote 校验；
 // 2) 真实 Host SDK 隔离夹具：从本机已安装 ASAR 只读提取
 //    @deepseek-ai/dsh-typert-protocol、dsh-scope、dsh-agent 的 dispatch、官方
-//    dsh-llm message.js（及零依赖 util 包），配本地 @deepseek-ai/cordis，
+//    dsh-llm message.js（及零依赖 util 包），配宿主 @deepseek-ai/cordis，
 //    在临时 profile 目录中验证 apply()、Remote 注册、scope 过滤和卸载。
 //    ASAR 不存在时该组测试 skip（报告会写明 NOT RUN 原因）。
 //
@@ -16,7 +16,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, openSync, readSync } from 'node:fs';
-import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1178,6 +1178,8 @@ function openAsarReader(asarPath) {
 
 const SDK_PACKAGE_PREFIX = 'dsh/node_modules/@deepseek-ai/';
 const SDK_PACKAGES = {
+  cordis: ['package.json', 'lib/index.js'],
+  cosmokit: ['package.json', 'lib/index.js'],
   'dsh-typert-protocol': ['package.json', 'lib/index.js'],
   'dsh-scope': ['package.json', 'lib/index.js'],
   'dsh-util-crypto': ['package.json', 'lib/index.js'],
@@ -1206,7 +1208,11 @@ async function buildRealSdk() {
   await writeFile(join(fixtureRoot, 'package.json'), JSON.stringify({ name: 'dsh-image-annotations-sdk-fixture', private: true, type: 'module' }, null, 2));
   const asar = openAsarReader(ASAR_PATH);
 
-  for (const [packageName, members] of Object.entries(SDK_PACKAGES)) {
+  const packages = { ...SDK_PACKAGES };
+  if (asar.read(SDK_PACKAGE_PREFIX + 'dsh-typert-protocol/lib/index.js').includes('@deepseek-ai/dsh-error')) {
+    packages['dsh-error'] = ['package.json', 'lib/index.js'];
+  }
+  for (const [packageName, members] of Object.entries(packages)) {
     const packageDir = join(nodeModules, packageName);
     for (const member of members) {
       const target = join(packageDir, member);
@@ -1218,7 +1224,14 @@ async function buildRealSdk() {
   {
     const packageDir = join(nodeModules, 'dsh-llm');
     await mkdir(join(packageDir, 'lib', 'types'), { recursive: true });
-    await writeFile(join(packageDir, 'lib', 'types', 'message.js'), asar.read(`${SDK_PACKAGE_PREFIX}dsh-llm/lib/types/message.js`));
+    const types = SDK_PACKAGE_PREFIX + 'dsh-llm/lib/types/';
+    const message = asar.read(types + 'message.js');
+    await writeFile(join(packageDir, 'lib', 'types', 'message.js'), message);
+    if (message.includes('./request-images.js')) {
+      for (const file of ['request-images.js', 'error.js']) {
+        await writeFile(join(packageDir, 'lib', 'types', file), asar.read(types + file));
+      }
+    }
     await writeFile(join(packageDir, 'package.json'), JSON.stringify({
       name: '@deepseek-ai/dsh-llm',
       private: true,
@@ -1237,16 +1250,6 @@ async function buildRealSdk() {
       type: 'module'
     }, null, 2));
   }
-  // 本地已安装的 Cordis 及其依赖复制进夹具，避免测试期间解析到其它副本。
-  for (const [linkName, source] of [
-    ['@deepseek-ai/cordis', join(pluginRoot, 'node_modules', '@deepseek-ai', 'cordis')],
-    ['@deepseek-ai/cosmokit', join(pluginRoot, 'node_modules', '@deepseek-ai', 'cosmokit')],
-    ['@standard-schema/spec', join(pluginRoot, 'node_modules', '@standard-schema', 'spec')]
-  ]) {
-    const target = join(fixtureRoot, 'node_modules', ...linkName.split('/'));
-    await cp(source, target, { recursive: true });
-  }
-
   const cordis = await import(pathToFileURL(join(nodeModules, 'cordis', 'lib', 'index.js')).href);
   const protocol = await import(pathToFileURL(join(nodeModules, 'dsh-typert-protocol', 'lib', 'index.js')).href);
   const scope = await import(pathToFileURL(join(nodeModules, 'dsh-scope', 'lib', 'index.js')).href);
@@ -1313,15 +1316,15 @@ async function createRealHost(sdk) {
       throw error;
     }
   }
-  await ctx.plugin(ProfileContextService);
-  await ctx.plugin(AgentsService);
-  await ctx.plugin(SessionsService);
-  await ctx.plugin(SessionQueryService);
+  await ctx.plugin(ProfileContextService).await();
+  await ctx.plugin(AgentsService).await();
+  await ctx.plugin(SessionsService).await();
+  await ctx.plugin(SessionQueryService).await();
   const agents = ctx.get('agents');
   const sessions = ctx.get('sessions');
   const pluginDefinition = { name: host.name, inject: host.inject, apply: host.apply };
   let fiber = ctx.plugin(pluginDefinition);
-  await fiber;
+  await fiber.await();
 
   function spawn(sessionId) {
     const agent = { id: sessionId, session: { id: sessionId }, options: {}, ctx: undefined };
@@ -1375,7 +1378,7 @@ async function createRealHost(sdk) {
     },
     reloadPlugin: async () => {
       fiber = ctx.plugin(pluginDefinition);
-      await fiber;
+      await fiber.await();
       return fiber;
     }
   };

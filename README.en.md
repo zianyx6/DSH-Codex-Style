@@ -4,10 +4,10 @@
 
 **A customizable, Codex-inspired workspace for DeepSeek Harness.**
 
-[中文](README.md) · [Download](https://github.com/zianyx6/DSH-Codex-Style/releases) · [Changelog](CHANGELOG.md) · [Feedback](https://github.com/zianyx6/DSH-Codex-Style/issues)
+[中文](README.md) · [Download](https://github.com/zianyx6/DSH-Codex-Style/releases/latest) · [Changelog](CHANGELOG.md) · [Feedback](https://github.com/zianyx6/DSH-Codex-Style/issues)
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-555555)
-![DSH 0.2.x](https://img.shields.io/badge/DSH-0.2.x-555555)
+![DSH 0.2.x + 0.4.0](https://img.shields.io/badge/DSH-0.2.x%20%2B%200.4.0-555555)
 
 </div>
 
@@ -32,14 +32,14 @@
 
 Windows ZIP installation is recommended:
 
-1. Download the enhanced ZIP from [Releases](https://github.com/zianyx6/DSH-Codex-Style/releases).
+1. Download the enhanced ZIP from [Releases](https://github.com/zianyx6/DSH-Codex-Style/releases/latest).
 2. Fully close DSH and extract the archive.
 3. Run `install.cmd` with Node.js 20 or later installed.
 4. Restart DSH.
 
 The package name is `@zianyx6/dsh-codex-style-enhanced`. Installation through the DSH plugin page is available once the package is published to the relevant registry.
 
-**Compatibility:** DSH `>=0.2.1-rc.2 <0.3.0-0`. This is the declared loading range, not a guarantee that every host version has been tested. The installer targets Windows; the plugin supports web and desktop clients.
+**Compatibility:** DSH `>=0.2.1-rc.2 <0.3.0-0` or `>=0.4.0-rc.1 <0.4.1-0`. This is the declared loading range, not a guarantee that every host version has been tested. The installer targets Windows; the plugin supports web and desktop clients.
 
 Do not enable the original Codex Style plugin alongside Enhanced. Uninstall the original plugin before installing Enhanced. Existing appearance preferences use compatible storage keys.
 

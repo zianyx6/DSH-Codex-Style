@@ -19,7 +19,7 @@ async function fixture(t, { layout = 'legacy', withLock = true, version = '0.2.1
   const runtimeFile = layout === 'legacy' ? join(home, 'dsh-runtimes/dsh-primary-runtime/runtime.json') : layout === 'custom' ? join(installDir, 'resources/runtime/primary-runtime/runtime.json') : join(appData, 'Programs/DeepSeek Harness/resources/runtime/primary-runtime/runtime.json');
   await mkdir(profile, { recursive: true });
   if (writeRuntime) { await mkdir(dirname(runtimeFile), { recursive: true }); await writeFile(runtimeFile, JSON.stringify({ desktopVersion: version })); }
-  const markerPath = join(home, 'dsh-codex-style', 'install-environment.json');
+  const markerPath = join(home, 'dsh-codex-style-enhanced', 'install-environment.json');
   const environment = async () => JSON.parse(await readFile(markerPath, 'utf8'));
   const config = { name: 'fixture', private: true, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } } };
   if (dependencies) config.dependencies = { fixture: '1.0.0' };
@@ -47,7 +47,7 @@ async function fixture(t, { layout = 'legacy', withLock = true, version = '0.2.1
   return { root, home, profile, installDir, runtimeFile, markerPath, environment, run, success, restored };
 }
 // engines.dsh 改为范围声明后，0.2.x 全系列（含预发布）都应通过安装门禁。
-for (const version of ['0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.1-rc.6', '0.2.1', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2', '0.2.3']) for (const withLock of [true, false]) {
+for (const version of ['0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.1-rc.6', '0.2.1', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2', '0.2.3', '0.4.0-rc.1', '0.4.0']) for (const withLock of [true, false]) {
   test(`install, same-version upgrade and two rollbacks; runtime=${version}, lock=${withLock}`, async t => {
     const f = await fixture(t, { version, withLock, dependencies: withLock });
     const a = JSON.parse(f.success()); const link = join(f.profile, 'node_modules', manifest.name);
@@ -95,7 +95,7 @@ test('installation directory on another drive is found before default locations'
 test('missing runtime lists searched locations and the DSH_INSTALL_DIR hint', async t => {
   const f = await fixture(t, { layout: 'custom' }); const r = f.run();
   assert.notEqual(r.status, 0); assert.match(r.stderr, /未找到 DSH runtime\.json/); assert.match(r.stderr, /DSH_INSTALL_DIR/);
-  assert.ok(r.stderr.includes(join(f.home, 'dsh-runtimes')), r.stderr); await f.restored();
+  assert.ok(r.stderr.includes(join(await realpath(f.home), 'dsh-runtimes')), r.stderr); await f.restored();
 });
 const desktop = { name: 'DSH Desktop', version: '1.0.6', location: 'X:\\DSH Desktop', official: false };
 // 模拟注册表模式：移除夹具默认的显式安装目录，让注入的注册表主机参与候选。
@@ -192,12 +192,45 @@ test('explicit DSH_INSTALL_DIR stays official even when a community host is pres
   f.success(a.rollback); await f.restored();
 });
 // 范围外才拒绝：低于下界、0.3 线（含 0.3.0-rc.*，由 `<0.3.0-0` 上界挡住）以及更高的主版本。
-for (const version of ['0.2.1-rc.1', '0.3.0-rc.1', '0.3.0', '2.0.19-next']) test(`unsupported runtime ${version} refuses to modify profile`, async t => {
+for (const version of ['0.2.1-rc.1', '0.3.0-rc.1', '0.3.0', '0.4.0-rc.0', '0.4.1-rc.1', '2.0.19-next']) test(`unsupported runtime ${version} refuses to modify profile`, async t => {
   const f = await fixture(t, { version }); const r = f.run(); assert.notEqual(r.status, 0); assert.match(r.stderr, new RegExp(`版本不匹配：检测到 ${version.replaceAll('.', '\\.')}`)); assert.match(r.stderr, /未作任何修改/); await f.restored();
 });
 test('invalid explicit runtime does not silently use another installation', async t => {
   const f = await fixture(t); const r = f.run(undefined, { DSH_RUNTIME_FILE: join(f.root, 'missing.json') }); assert.notEqual(r.status, 0); assert.match(r.stderr, /未找到 DSH/); await f.restored();
 });
+for (const mismatch of [false, true]) test(`local file: migration verifies origin and restores original directory; mismatch=${mismatch}`, async t => {
+  const f = await fixture(t, { version: '0.4.0-rc.1', patchText: `- id: ui-skin-codex-style\n  name: "${manifest.name}"\n  disabled: false\n` });
+  const local = join(f.root, 'local package');
+  const installed = join(f.profile, 'node_modules', manifest.name);
+  const dep = 'file:' + local.replaceAll('\\', '/');
+  const pkg = { ...manifest, version: '1.0.0' };
+  await mkdir(local);
+  await mkdir(installed, { recursive: true });
+  await writeFile(join(local, 'package.json'), JSON.stringify(pkg));
+  await writeFile(join(installed, 'package.json'), JSON.stringify(mismatch ? { ...pkg, name: 'unrelated' } : pkg));
+  await writeFile(join(installed, 'original.txt'), 'keep');
+  const profile = join(f.profile, 'package.json');
+  const config = JSON.parse(await readFile(profile));
+  config.dependencies[manifest.name] = dep;
+  config.dsh.profile.bundles.push(manifest.name);
+  await writeFile(profile, JSON.stringify(config));
+  const lockFile = join(f.profile, 'pnpm-lock.yaml');
+  const before = lock + `      '${manifest.name}':\n        specifier: ${dep}\n        version: ${dep}\n`;
+  await writeFile(lockFile, before);
+  if (mismatch) {
+    assert.match(f.run().stderr, /来源与已安装副本不匹配/);
+  } else {
+    const result = JSON.parse(f.success());
+    assert.equal(await realpath(installed), await realpath(result.target));
+    assert.match(parseYaml(await readFile(lockFile, 'utf8')).importers['.'].dependencies[manifest.name].specifier, /^link:/);
+    f.success(result.rollback);
+  }
+  assert.equal(await readFile(join(installed, 'original.txt'), 'utf8'), 'keep');
+  assert.equal(await readFile(join(local, 'package.json'), 'utf8'), JSON.stringify(pkg));
+  assert.equal(await readFile(profile, 'utf8'), JSON.stringify(config));
+  assert.equal(await readFile(lockFile, 'utf8'), before);
+});
+
 test('rollback preserves subsequent user edits', async t => {
   const f = await fixture(t, { withLock: false }); const a = JSON.parse(f.success());
   const file = join(f.profile, 'cordis.patch.yml'); await writeFile(file, '# user edit\n');
@@ -210,7 +243,7 @@ for (const disabled of [true, false]) test(`upgrade preserves optional switches 
   const saved = `- id: codex-style-work-guidelines\n  disabled: ${!disabled}\n- id: codex-style-body\n  disabled: ${disabled}\n- id: codex-style-header\n  disabled: ${!disabled}\n- id: codex-style-navigation\n  disabled: ${!disabled}\n- id: codex-style-image-annotations\n  disabled: ${disabled}\n`;
   await writeFile(patch, saved);
   const a = JSON.parse(f.success());
-  for (const file of ['lib/behavior.js', 'prompts/work-guidelines.md', 'locale/behavior/en.json', 'locale/behavior/zh.json', 'lib/body.js', 'locale/body/en.json', 'locale/body/zh.json', 'lib/header.js', 'locale/header/en.json', 'locale/header/zh.json', 'lib/navigation.js', 'locale/navigation/en.json', 'locale/navigation/zh.json', 'lib/skills-host.js', 'lib/image-annotations.js', 'lib/image-annotations-host.js', 'locale/image-annotations/en.json', 'locale/image-annotations/zh.json']) {
+  for (const file of ['licenses/dsh-theme-LICENSE', 'lib/behavior.js', 'prompts/work-guidelines.md', 'locale/behavior/en.json', 'locale/behavior/zh.json', 'lib/body.js', 'locale/body/en.json', 'locale/body/zh.json', 'lib/header.js', 'locale/header/en.json', 'locale/header/zh.json', 'lib/navigation.js', 'locale/navigation/en.json', 'locale/navigation/zh.json', 'lib/skills-host.js', 'lib/image-annotations.js', 'lib/image-annotations-host.js', 'locale/image-annotations/en.json', 'locale/image-annotations/zh.json']) {
     assert.deepEqual(await readFile(join(a.target, file)), await readFile(join(source, file)));
   }
   assert.ok((await readFile(patch, 'utf8')).startsWith(saved));
@@ -268,18 +301,18 @@ async function gateFixture(t, { engines, version }) {
   };
 }
 
-test('shipped manifest declares the compatibility range and release version 1.0.0', () => {
-  assert.equal(manifest.version, '1.0.0');
-  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.2 <0.3.0-0');
+test('shipped manifest declares the compatibility range and release version 2.0.0', () => {
+  assert.equal(manifest.version, '2.0.0');
+  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.2 <0.3.0-0 || >=0.4.0-rc.1 <0.4.1-0');
 });
 
 // 派单要求的六版本矩阵，外加新范围下由拒绝转为通过的旧断言项与仍需拒绝的边界项。
 const compatibilityWindow = [
   ['0.2.1-rc.2', false], ['0.2.1-rc.5', false], ['0.2.2-rc.1', false], ['0.2.3', false],
   ['0.2.1-rc.6', false], ['0.2.1', false], ['0.2.2-rc.2', false], ['0.2.2', false],
-  ['0.3.0-rc.1', true], ['0.3.0', true], ['0.2.1-rc.1', true], ['2.0.19-next', true]
+  ['0.3.0-rc.1', true], ['0.3.0', true], ['0.4.0-rc.0', true], ['0.4.0-rc.1', false], ['0.4.0', false], ['0.4.1-rc.1', true], ['0.2.1-rc.1', true], ['2.0.19-next', true]
 ];
-test('installer gate accepts the whole 0.2.x window and refuses the 0.3 line', async t => {
+test('installer gate accepts the supported 0.2.x and 0.4.0 windows', async t => {
   const wrong = [];
   for (const [version, refused] of compatibilityWindow) {
     const gate = await gateFixture(t, { version });
@@ -371,7 +404,7 @@ function loadHostSemver() {
 }
 after(async () => { if (hostSemverRoot) await rm(hostSemverRoot, { recursive: true, force: true }); });
 
-const hostCoverage = ['0.2.0', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.5', '0.2.1', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2', '0.2.3', '0.2.3-rc.1', '0.2.9', '0.3.0-rc.0', '0.3.0-rc.1', '0.3.0', '0.3.1', '2.0.19-next'];
+const hostCoverage = ['0.2.0', '0.2.1-rc.1', '0.2.1-rc.2', '0.2.1-rc.5', '0.2.1', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2', '0.2.3', '0.2.3-rc.1', '0.2.9', '0.3.0-rc.0', '0.3.0-rc.1', '0.3.0', '0.3.1', '0.4.0-rc.0', '0.4.0-rc.1', '0.4.0', '0.4.1-rc.1', '2.0.19-next'];
 test('installer version gate matches the real host semver', { skip: !ASAR_PATH || !existsSync(ASAR_PATH) ? 'set DSH_ASAR to a DSH app.asar to compare against the host semver' : false }, async t => {
   const semver = await loadHostSemver();
   const mismatches = [];

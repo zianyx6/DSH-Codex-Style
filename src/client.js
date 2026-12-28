@@ -36,7 +36,7 @@ function PluginSupportSection({ subject }) {
   return h('aside', { className: 'dsc-plugin-support', 'aria-label': '支持插件开发' },
     h('p', null, '如果您认为插件使用体验不错，可以到github点一颗star支持我'),
     h('a', { href: 'https://github.com/zianyx6/DSH-Codex-Style', target: '_blank', rel: 'noopener noreferrer' },
-      'GitHub · xinxing1708/DSH-Codex-Style', h(Icon, { name: 'arrowUpRight', size: 14 })));
+      'GitHub · zianyx6/DSH-Codex-Style', h(Icon, { name: 'arrowUpRight', size: 14 })));
 }
 // 以页面时间轴零点对齐，错开开始、等待恢复和重新挂载的运行圈保持同一转角。
 function syncSessionSpinner(svg) {
@@ -1104,7 +1104,6 @@ function mountCodexTheme(ctx, darkTokens, lightTokens) {
 }
 
 function apply(ctx) {
-  console.warn('[codex-style] apply 开始 v' + PLUGIN_VERSION);
   mountCodexPresentation(ctx);
   ctx.inject(['remote', 'remote.pluginInventory'], scope => scope.effect(() => watchCodexPresentation(scope), 'codex-style: presentation component states'));
   // 社区版提醒：每次主客户端激活最多一次；官方环境、读取失败、提前卸载均不显示。
@@ -1180,7 +1179,7 @@ function apply(ctx) {
   // 插件版本更新统一由 DSH 原生插件页/市场负责；本插件只保留 DSH 本体更新入口（见下方 desktopUpdates）。
   ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({ name: 'plugins.detail.section', id: 'codex-style:support' }, PluginSupportSection));
   // 等各区域自己的服务就绪；权限 RPC 的命名空间不能由 remote 根服务存在来推断。
-  ctx.inject(['sessions', 'uiSession', 'workspaces', 'uiWorkspace', 'layout', 'shortcuts', 'remote', 'locale', 'pluginNavigation'], scope => {
+  ctx.inject(['sessions', 'uiSession', 'uiSession.sessionStatus', 'workspaces', 'uiWorkspace', 'layout', 'shortcuts', 'remote', 'locale', 'pluginNavigation'], scope => {
     const sidebar = createSidebarPresentation();
     scope.effect(() => () => sidebar.dispose(), 'codex-style: sidebar presentation');
     // 归档提示状态由插件持有并独立注册到 shell.overlay：侧栏子树卸载仍可见，随插件 scope 卸载清理。
