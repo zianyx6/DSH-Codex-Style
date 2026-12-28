@@ -23,7 +23,7 @@ const [manifest, patch, skin, skills, style, client, install, bundle, themePack,
 
 test('包名、版本与注册身份切换到增强版', () => {
   assert.equal(manifest.name, NEW);
-  assert.equal(manifest.version, '2.0.0');
+  assert.equal(manifest.version, '2.1.0');
   assert.match(patch, new RegExp(`name: '${NEW.replace('/', '\\/')}'`), '主插件注册');
   assert.match(patch, /dsh-codex-style-enhanced\/behavior/, '子组件注册');
   assert.equal(skin.package, NEW);

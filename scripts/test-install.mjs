@@ -301,8 +301,8 @@ async function gateFixture(t, { engines, version }) {
   };
 }
 
-test('shipped manifest declares the compatibility range and release version 2.0.0', () => {
-  assert.equal(manifest.version, '2.0.0');
+test('shipped manifest declares the compatibility range and release version 2.1.0', () => {
+  assert.equal(manifest.version, '2.1.0');
   assert.equal(manifest.engines.dsh, '>=0.2.1-rc.2 <0.3.0-0 || >=0.4.0-rc.1 <0.4.1-0');
 });
 

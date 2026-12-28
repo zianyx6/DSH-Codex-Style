@@ -23,7 +23,7 @@ async function modelRegistration() {
   });
   const injections = [];
   plugin.apply({ inject: (dependencies, callback) => injections.push({ dependencies, callback }), effect() {}, slots: { inject() {} } });
-  return { ...injections.find(row => row.dependencies.includes('remote.session')), intervals };
+  return { ...injections.find(row => row.dependencies.includes('modelDirectories') && row.dependencies.includes('remote.session')), intervals };
 }
 
 async function fixture(t) {

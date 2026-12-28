@@ -19,7 +19,7 @@
 | --- | --- |
 | Workspace | Codex-inspired navigation, collapsible sidebar, project and conversation management, and model controls. |
 | Appearance | 30 bundled theme palettes, light/dark/system modes, presets, custom colors, fonts, density and sidebar width. |
-| Personal dashboard | Account balance, conversation activity and a 12-month activity heatmap, with links to official usage statistics. |
+| Personal dashboard | Wallet balances, reported token usage, longest completed turn, estimated monthly and total model costs, and a 12-month heatmap. See the platform for actual charges. |
 | Remote workspace | Theme and layout integration for dsh-remote. |
 | Conversation experience | Turn duration, collapsible progress, smooth streaming, Markdown and code blocks. |
 

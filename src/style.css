@@ -726,64 +726,64 @@ body[data-dsh-codex-style][data-dsc-color-scheme="light"]:has([data-slot="conver
 
 /* ============ 个人主页（rail「个人」） ============ */
 .dsc-profile, .dsc-profile * { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans CJK SC", sans-serif; }
-.dsc-profile { font-variant-numeric: tabular-nums; height: 100%; overflow: auto; padding: 40px 32px 64px; display: flex; flex-direction: column; gap: 28px; max-width: 960px; margin: 0 auto; }
-.dsc-profile-head { display: flex; align-items: center; gap: 16px; }
-.dsc-profile-avatar { flex: none; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; overflow: hidden; background: var(--cx-nested); color: var(--cx-text-3); }
+/* Windows 的原生窗口按钮位于网页上方，整条标题栏都应在遮罩之外。 */
+html[data-windows-titlebar] .dsc-profile-layer { --dsc-profile-top: var(--dsh-windows-titlebar-height, 40px); }
+.dsc-profile-layer { position: fixed; inset: var(--dsc-profile-top, 0px) 0 0; z-index: 10020; display: grid; grid-template-columns: minmax(0,1fr); place-items: center; padding: 20px; }
+.dsc-profile-backdrop { position: absolute; inset: 0; background: #10101652; }
+.dsc-profile-sheet { position: relative; width: min(900px, 100%); overflow: hidden; border: 1px solid var(--cx-border-l1); border-radius: 20px; background: var(--cx-window); box-shadow: var(--cx-shadow-2xl); }
+.dsc-profile-sheet .dsc-profile-close { position: absolute; top: 14px; right: 14px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--cx-text-2); font-size: 20px; }
+.dsc-profile-sheet .dsc-profile-close:hover, .dsc-profile .dsc-profile-refresh:hover { background: var(--cx-hover); color: var(--cx-text); }
+.dsc-profile { font-variant-numeric: tabular-nums; max-height: calc(100dvh - var(--dsc-profile-top, 0px) - 48px); overflow: auto; padding: 0 34px 28px; color: var(--cx-text); font-size: 13px; }
+.dsc-profile-head { display: flex; align-items: center; gap: 15px; padding: 26px 60px 24px 34px; margin: 0 -34px; border-bottom: 1px solid var(--cx-border-l1); background: linear-gradient(110deg,color-mix(in srgb,var(--cx-accent) 13%,transparent),transparent 86%); }
+.dsc-profile-avatar { flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; overflow: hidden; background: var(--cx-nested); box-shadow: 0 0 0 3px var(--cx-surface); }
 .dsc-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.dsc-profile-identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dsc-profile-identity strong { font-size: 22px; line-height: 30px; font-weight: var(--cx-weight-semibold); color: var(--cx-text); }
-.dsc-profile-identity small { font-size: 12px; line-height: 18px; color: var(--cx-text-3); }
-.dsc-profile-action { margin-left: auto; height: 30px; padding: 0 12px; border-radius: var(--cx-radius-full); border: 1px solid var(--cx-border-l1); color: var(--cx-text-2); font-size: 12px; }
-.dsc-profile-action:hover { background: var(--cx-hover); color: var(--cx-text); }
-.dsc-profile-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.dsc-profile-stats.is-secondary { margin-top: -10px; }
-.dsc-profile-card { display: flex; flex-direction: column; gap: 3px; padding: 14px 16px; border: 1px solid var(--cx-border-l1); border-radius: var(--cx-radius-xl); background: var(--cx-surface); }
-.dsc-profile-card strong { font-size: 18px; line-height: 24px; font-weight: var(--cx-weight-semibold); color: var(--cx-text); font-variant-numeric: tabular-nums; }
-.dsc-profile-card span { font-size: 12px; line-height: 16px; color: var(--cx-text-3); }
-.dsc-profile-card small { font-size: 11px; line-height: 15px; color: var(--cx-text-4); }
-.dsc-profile-block { display: flex; flex-direction: column; gap: 12px; }
-.dsc-profile-block-title { font-size: 13px; line-height: 18px; color: var(--cx-text-2); }
-.dsc-profile-heatmap { display: flex; gap: 3px; padding: 12px; border: 1px solid var(--cx-border-l1); border-radius: var(--cx-radius-xl); background: var(--cx-surface); overflow-x: auto; }
-.dsc-profile-week { display: flex; flex-direction: column; gap: 3px; }
-.dsc-profile-day { display: block; width: 11px; height: 11px; border-radius: 2px; background: var(--cx-nested); }
-.dsc-profile-day[data-level="1"] { background: var(--cx-accent); opacity: .3; }
-.dsc-profile-day[data-level="2"] { background: var(--cx-accent); opacity: .5; }
-.dsc-profile-day[data-level="3"] { background: var(--cx-accent); opacity: .72; }
-.dsc-profile-day[data-level="4"] { background: var(--cx-accent); }
+.dsc-profile-identity, .dsc-wallets div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dsc-profile-identity strong { font-size: 20px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.dsc-profile-identity span, .dsc-wallets span, .dsc-profile-card span, .dsc-profile-title span { color: var(--cx-text-2); font-size: 13px; }
+.dsc-wallets { display: flex; margin-left: auto; gap: 22px; }
+.dsc-wallets div + div { border-left: 1px solid var(--cx-border-l3); padding-left: 22px; }
+.dsc-wallets strong { font-size: 17px; font-weight: 600; }
+.dsc-profile-block { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+.dsc-profile-title, .dsc-profile-note, .dsc-profile-summary, .dsc-profile-heatmap-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.dsc-profile-title h2 { font-size: 16px; font-weight: 650; line-height: 24px; margin: 0; color: var(--cx-text); }
+.dsc-profile .dsc-profile-refresh { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--cx-text-2); }
+.dsc-profile-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 18px 0; border: 1px solid var(--cx-border-l1); border-radius: 14px; background: color-mix(in srgb,var(--cx-text) 2%,var(--cx-surface)); }
+.dsc-profile-card { display: flex; flex-direction: column; gap: 5px; padding: 0 18px; overflow-wrap: anywhere; }
+.dsc-profile-card + .dsc-profile-card { border-left: 1px solid var(--cx-border-l1); }
+.dsc-profile-card strong { font-size: clamp(17px,2vw,22px); line-height: 30px; font-weight: 620; letter-spacing: -.02em; }
+.dsc-profile-card small, .dsc-profile-note, .dsc-profile-warning, .dsc-profile-heatmap-meta { font-size: 12px; line-height: 18px; color: var(--cx-text-2); margin: 0; }
+.dsc-profile .dsc-profile-link { display: inline-flex; align-items: center; gap: 2px; color: color-mix(in srgb,var(--cx-accent) 40%,var(--cx-text)); text-decoration: underline; text-underline-offset: 3px; }
+.dsc-profile-link svg { align-self: center; }
+.dsc-profile-summary { color: var(--cx-text-2); }
+.dsc-profile-summary b { margin-left: 8px; font-size: 15px; font-weight: 600; color: var(--cx-text); }
+.dsc-profile-heatmap { display: flex; gap: 3px; padding: 4px 0; overflow-x: auto; }
+.dsc-profile-week { flex: 1 0 9px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dsc-profile-month { overflow: visible; white-space: nowrap; height: 20px; font-size: 11px; line-height: 16px; color: var(--cx-text-2); }
+.dsc-profile-day, .dsc-profile-legend i { display: block; aspect-ratio: 1; border-radius: 3px; background: color-mix(in srgb,var(--cx-text) 8%,transparent); }
+.dsc-profile [data-level="1"] { background: color-mix(in srgb,var(--cx-accent) 35%,transparent); }
+.dsc-profile [data-level="2"] { background: color-mix(in srgb,var(--cx-accent) 55%,transparent); }
+.dsc-profile [data-level="3"] { background: color-mix(in srgb,var(--cx-accent) 78%,transparent); }
+.dsc-profile [data-level="4"] { background: var(--cx-accent); }
+.dsc-profile-day:not(.is-future):hover { outline: 1px solid var(--cx-text-2); }
 .dsc-profile-day.is-future { background: transparent; }
-.dsc-profile-heatmap-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 11px; line-height: 16px; color: var(--cx-text-3); }
-.dsc-profile-legend { display: inline-flex; align-items: center; gap: 3px; }
-.dsc-profile-legend i { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--cx-nested); }
-.dsc-profile-legend i[data-level="1"] { background: var(--cx-accent); opacity: .3; }
-.dsc-profile-legend i[data-level="2"] { background: var(--cx-accent); opacity: .5; }
-.dsc-profile-legend i[data-level="3"] { background: var(--cx-accent); opacity: .72; }
-.dsc-profile-legend i[data-level="4"] { background: var(--cx-accent); }
-.dsc-profile-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 18px; }
-.dsc-profile-table th { padding: 6px 8px; text-align: left; font-weight: var(--cx-weight-regular); color: var(--cx-text-3); border-bottom: 1px solid var(--cx-border-l2); }
-.dsc-profile-table td { padding: 7px 8px; border-bottom: 1px solid var(--cx-border-l2); color: var(--cx-text-2); }
-.dsc-profile-cell-title { max-width: 420px; }
-.dsc-profile-cell-title button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--cx-text); text-align: left; }
-.dsc-profile-cell-title button:hover { color: var(--cx-accent); }
-.dsc-profile-cell-muted { color: var(--cx-text-3); white-space: nowrap; }
-.dsc-profile-insights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin: 0; }
-.dsc-profile-insights div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--cx-border-l2); }
-.dsc-profile-insights dt { font-size: 12px; color: var(--cx-text-3); }
-.dsc-profile-insights dd { margin: 0; font-size: 12px; color: var(--cx-text-2); text-align: right; }
-.dsc-profile-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; line-height: 18px; color: var(--cx-text-3); margin: 0; }
-.dsc-profile-link { color: var(--cx-link); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 900px) {
-  .dsc-profile { padding: 28px 20px 48px; }
-  .dsc-profile-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dsc-profile-insights { grid-template-columns: minmax(0, 1fr); }
+.dsc-profile-legend { display: inline-flex; align-items: center; gap: 4px; }
+.dsc-profile-legend i { width: 10px; }
+@media (max-width: 780px) {
+  .dsc-profile-layer { padding: 10px; }
+  .dsc-profile { padding: 0 18px 20px; max-height: calc(100dvh - var(--dsc-profile-top, 0px) - 28px); }
+  .dsc-profile-head { margin: 0 -18px; padding: 20px 48px 18px 18px; flex-wrap: wrap; }
+  .dsc-profile-stats { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 18px; }
+  .dsc-profile-card { padding: 0 12px; }
+  .dsc-profile-card:nth-child(odd) { border-left: 0; }
+  .dsc-profile-heatmap { direction: rtl; }
+  .dsc-profile-week { direction: ltr; }
+  .dsc-profile-heatmap { flex-direction: row-reverse; }
 }
-
-/* 个人浮层：从齿轮菜单「个人」打开，卡片居中、背景遮罩、Esc 关闭。 */
-.dsc-profile-layer { position: fixed; inset: 0; z-index: 10020; display: grid; place-items: center; padding: 24px; }
-.dsc-profile-backdrop { position: absolute; inset: 0; background: #00000047; }
-.dsc-profile-sheet { position: relative; display: flex; flex-direction: column; width: min(1080px, 100%); height: min(86vh, 900px); overflow: hidden; border: 1px solid var(--cx-border-l1); border-radius: var(--cx-radius-2xl); background: var(--cx-window); box-shadow: var(--cx-shadow-2xl); }
-.dsc-profile-close { position: absolute; top: 10px; right: 12px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--cx-radius-md); color: var(--cx-text-3); font-size: 18px; line-height: 1; }
-.dsc-profile-close:hover { background: var(--cx-hover); color: var(--cx-text); }
-@media (max-width: 900px) { .dsc-profile-layer { padding: 12px; } .dsc-profile-sheet { height: min(92vh, 900px); } }
+@media (max-width: 540px) {
+  .dsc-wallets { margin-left: 0; width: 100%; }
+  .dsc-profile-identity { max-width: calc(100% - 76px); }
+  .dsc-profile-card strong { font-size: 16px; }
+}
 
 /* ============ Remote（dsh-remote）兼容层 ============
    Remote 自身大量使用 --dsw-* 令牌，配色会跟随主题；这里补齐字体、层级与工作台边界，

@@ -34,6 +34,7 @@
 
 | 插件版本 | 分支 / Tag | 安装包 |
 |---|---|---|
+| 2.1.0 | `release/2.1.0` / `v2.1.0` | `dsh-codex-style-enhanced-2.1.0-windows.zip` |
 | 2.0.0 | `release/2.0.0` / `v2.0.0` | `dsh-codex-style-enhanced-2.0.0-windows.zip` |
 | 1.0.0 | `release/1.0.0` / `v1.0.0` | `dsh-codex-style-enhanced-1.0.0-windows.zip` |
 | 0.2.x（历史） | `release/0.2.x` / `v0.2.x` | `dsh-codex-style-0.2.x-windows.zip`（原身份，保留不删） |

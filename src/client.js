@@ -1191,7 +1191,7 @@ function apply(ctx) {
     register(scope, 'conversation.header.leading', makeCollapsedNewChat(scope));
   });
   // 齿轮菜单里的「个人」浮层需要会话目录、工作区与打开会话的动作，一并注入到该作用域。
-  ctx.inject(['modules', 'locale', 'remote', 'remote.account', 'sessions', 'workspaces', 'uiWorkspace'], scope => register(scope, 'settings.launcher', makeGearLauncher(scope)));
+  ctx.inject(['modules', 'locale', 'remote', 'remote.account', 'remote.session', 'sessions', 'workspaces', 'uiWorkspace'], scope => register(scope, 'settings.launcher', makeGearLauncher(scope)));
   const desktopUpdates = createDesktopUpdateSource();
   ctx.effect(() => desktopUpdates.start(globalThis.dshDesktop), 'codex-style: desktop update carrier');
   // 原生设置行指示器随被隐藏的宿主侧栏不可见；侧栏展开键上的蓝点由公开单槽位让给蓝圆入口。

@@ -1,6 +1,6 @@
 {
   "name": "@zianyx6/dsh-codex-style-enhanced",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "DSH Codex Style Enhanced —— 在 Codex 风格基础上扩展主题包、外观设置与个人主页的社区增强版",
   "type": "module",
   "main": "lib/host.js",

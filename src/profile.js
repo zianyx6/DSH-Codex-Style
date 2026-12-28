@@ -1,7 +1,3 @@
-// 个人主页：Codex 个人资料页样式的本地使用统计 + DeepSeek 账号余额。
-// 只使用宿主公开数据：remote.account（资料/钱包）与 sessions.list（会话目录，本地时间戳）。
-// Token 用量与消费明细由 DeepSeek 平台统计，插件拿不到，界面上明确标注并给出平台入口，不伪造数字。
-
 const PLATFORM_USAGE_URL = 'https://platform.deepseek.com/usage';
 
 const PROFILE_MONTHS = 12;
@@ -10,24 +6,6 @@ function profileDayKey(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function profileTime(value) {
-  const time = typeof value === 'number' ? value : Date.parse(value);
-  return Number.isFinite(time) ? time : 0;
-}
-
-/** 会话目录 → 按天活动计数（只统计真实会话，排除空白与子代理）。 */
-function buildProfileActivity(sessions) {
-  const counts = new Map();
-  for (const session of sessions) {
-    const time = profileTime(session.updatedAt);
-    if (!time) continue;
-    const key = profileDayKey(time);
-    if (!key) continue;
-    counts.set(key, (counts.get(key) || 0) + 1);
-  }
-  return counts;
 }
 
 /** 从「有活动的日期」计算当前与最长连续天数。 */
@@ -42,13 +20,14 @@ function buildProfileStreaks(days) {
     if (current - previous === 86400000) { run += 1; longest = Math.max(longest, run); } else run = 1;
   }
   const today = profileDayKey(new Date());
-  const yesterday = profileDayKey(new Date(Date.now() - 86400000));
+  const previousDay = key => new Date(Date.parse(key) - 86400000).toISOString().slice(0, 10);
+  const yesterday = previousDay(today);
   let current = 0;
   if (unique.includes(today) || unique.includes(yesterday)) {
     let cursor = unique.includes(today) ? today : yesterday;
     while (unique.includes(cursor)) {
       current += 1;
-      cursor = profileDayKey(new Date(Date.parse(cursor) - 86400000));
+      cursor = previousDay(cursor);
     }
   }
   return { current, longest };
@@ -66,7 +45,7 @@ function buildProfileGrid(activity, now = new Date()) {
     const week = [];
     for (let day = 0; day < 7; day += 1) {
       const key = profileDayKey(cursor);
-      week.push({ key, count: activity.get(key) || 0, future: cursor > end, month: cursor.getMonth() });
+      week.push({ key, count: activity.get(key) || 0, future: cursor < start || cursor > end, month: cursor.getMonth() });
       cursor.setDate(cursor.getDate() + 1);
     }
     weeks.push(week);
@@ -76,7 +55,133 @@ function buildProfileGrid(activity, now = new Date()) {
 
 function formatProfileMoney(wallets, fallback = '—') {
   if (!Array.isArray(wallets) || !wallets.length) return fallback;
-  return wallets.map(wallet => `${wallet.currency === 'CNY' ? '¥' : '$'}${Number(wallet.balance).toFixed(2)}`).join(' / ');
+  const valid = wallets.filter(row => row?.balance != null && Number.isFinite(Number(row.balance)));
+  if (!valid.length) return fallback;
+  return valid.map(wallet => `${wallet.currency === 'CNY' ? '¥' : '$'}${Number(wallet.balance).toFixed(2)}`).join(' / ');
+}
+
+// 只从 DSH 只读历史提取时间与用量。分页结束后不保留消息正文或工具内容。
+// 2026-12-28 快照，人民币 / 百万 Token，按未命中输入、缓存命中、输出排列。
+// https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
+const PROFILE_RATES = {
+  'deepseek-flash': [1, 0.02, 4],
+  'deepseek-v4-flash': [1, 0.02, 4],
+  'deepseek-v4-flash-vision-exp': [1, 0.02, 4],
+  'deepseek-v4-pro': [4.5, 0.15, 13.5]
+};
+
+function profileEstimate(sample) {
+  const { provider, model, time, input, hit, output } = sample;
+  if (!['deepseek-account', 'deepseek'].includes(provider) || !Object.hasOwn(PROFILE_RATES, model) || !time) return null;
+  const [uncached, cached, generated] = PROFILE_RATES[model];
+  const china = new Date(time + 8 * 3600000);
+  const hour = china.getUTCHours();
+  const weekday = china.getUTCDay();
+  const peak = weekday >= 1 && weekday <= 5 && ((hour >= 9 && hour < 12) || (hour >= 14 && hour < 18));
+  return (input * uncached + hit * cached + output * generated) * (peak ? 2 : 1) / 1e6;
+}
+
+function profileSample(event) {
+  if (!event?.data || !Number.isFinite(event.time)) return null;
+  const { type, data, time } = event;
+  const { turn, step } = data;
+  if (type === 'turn/start' || type === 'turn/end' || type === 'llm/retry-started') return { type, time, turn, step };
+  if (type !== 'assistant/message' && type !== 'assistant/attempt') return null;
+  const stream = Array.isArray(data.stream) ? data.stream : [];
+  const usage = data.usage ?? stream.findLast(row => row.chunk?.type === 'usage')?.chunk.usage;
+  if (!usage) return null;
+  const { inputTokens, outputTokens, cacheReadTokens = 0, cacheWriteTokens = 0 } = usage;
+  if (![inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens].every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+  const route = data.message?.source ?? data.source;
+  return {
+    type, time, turn, step, provider: route?.provider, model: route?.model,
+    input: inputTokens + cacheWriteTokens, hit: cacheReadTokens, output: outputTokens,
+    closed: type === 'assistant/attempt' && stream.some(row => row.chunk?.type === 'finish')
+  };
+}
+
+// 与宿主 tokenUsage 一致，同一步的更新替换前一次采样，真正的重试单独计量。
+function profileFold(samples) {
+  const starts = new Map();
+  const days = new Set();
+  const requests = [];
+  let last = null;
+  let longest = null;
+  for (const sample of samples) {
+    const { type, turn, step, time } = sample;
+    if (type === 'turn/start') {
+      starts.set(turn, time);
+      days.add(profileDayKey(time));
+    } else if (type === 'turn/end') {
+      const elapsed = time - starts.get(turn);
+      if (Number.isFinite(elapsed) && elapsed >= 0) longest = Math.max(longest ?? 0, elapsed);
+      starts.delete(turn);
+    } else {
+      const same = last && last.turn === turn && last.step === step;
+      if (type === 'llm/retry-started') {
+        if (same) last = null;
+        continue;
+      }
+      if (same) requests.pop();
+      requests.push(sample);
+      last = sample.closed ? null : sample;
+    }
+  }
+  return { requests, longest, days };
+}
+
+async function readProfileSession(remote, sessionId, signal) {
+  const pages = [];
+  let beforeSeq, throughSeq;
+  for (;;) {
+    signal.throwIfAborted();
+    const request = { address: { kind: 'session', sessionId }, maxMessages: 50 };
+    if (beforeSeq !== undefined) Object.assign(request, { beforeSeq, throughSeq });
+    const result = await remote.events(request, signal);
+    const page = result?.ok ? result.value : null;
+    if (!Array.isArray(page?.records)) throw new Error('无法读取会话用量');
+    throughSeq ??= page.cursor;
+    const samples = [];
+    for (const { event } of page.records) {
+      const sample = profileSample(event);
+      if (sample) samples.push(sample);
+    }
+    pages.push(samples);
+    if (!page.hasMore) break;
+    const first = page.records[0]?.event?.seq;
+    if (!Number.isSafeInteger(first) || first <= 0 || first >= (beforeSeq ?? Infinity)) throw new Error('会话分页异常');
+    beforeSeq = first;
+  }
+  return profileFold(pages.reverse().flat());
+}
+
+async function loadProfileUsage(remote, sessions, signal, now = new Date()) {
+  const month = profileDayKey(now).slice(0, 7);
+  const stats = { tokens: 0, hit: 0, prompt: 0, amount: 0, monthly: 0, billed: 0, requests: 0,
+    longest: null, read: 0, activity: new Map() };
+  for (const session of sessions) {
+    signal.throwIfAborted();
+    // 分支可能带有完整的父会话记录，不能把继承部分再次计费。
+    if (session.parentId || session.origin === 'rewind' || session.origin === 'side') continue;
+    let summary;
+    try { summary = await readProfileSession(remote, session.id ?? session.sessionId, signal); }
+    catch { signal.throwIfAborted(); continue; }
+    stats.read++;
+    if (summary.longest !== null) stats.longest = Math.max(stats.longest ?? 0, summary.longest);
+    for (const day of summary.days) if (day) stats.activity.set(day, (stats.activity.get(day) ?? 0) + 1);
+    for (const row of summary.requests) {
+      stats.requests++;
+      stats.tokens += row.input + row.hit + row.output;
+      stats.prompt += row.input + row.hit;
+      stats.hit += row.hit;
+      const cost = profileEstimate(row);
+      if (cost === null) continue;
+      stats.billed++;
+      stats.amount += cost;
+      if (profileDayKey(row.time)?.slice(0, 7) === month) stats.monthly += cost;
+    }
+  }
+  return stats;
 }
 
 /** 个人浮层：由齿轮菜单挂载，portal 到 body，Esc/遮罩/右上角关闭。 */
@@ -95,7 +200,7 @@ function ProfileOverlay({ ctx, onClose }) {
 
 function ProfileMain({ ctx }) {
   const catalog = useSource(ctx.sessions.list);
-  const workspaces = useSource(ctx.workspaces.list);
+  const [refresh, setRefresh] = useState(0);
   const [account, setAccount] = useState({ status: 'loading', profile: null, wallets: [], bonus: [] });
   useEffect(() => {
     let alive = true;
@@ -124,58 +229,88 @@ function ProfileMain({ ctx }) {
       });
     });
     return () => { alive = false; };
-  }, []);
+  }, [ctx, refresh]);
 
-  const sessions = useMemo(() => catalog.ids.map(id => catalog.byId[id]).filter(session => session
-    && session.origin !== 'subagent' && !session.blank)
-    .sort((left, right) => profileTime(right.updatedAt) - profileTime(left.updatedAt)), [catalog.ids, catalog.byId]);
-  const activity = useMemo(() => buildProfileActivity(sessions), [sessions]);
-  const streaks = useMemo(() => buildProfileStreaks([...activity.keys()]), [activity]);
-  const grid = useMemo(() => buildProfileGrid(activity), [activity]);
-  const activeDays = activity.size;
-  const peak = Math.max(0, ...[...activity.values()]);
-
-  const card = (label, value, hint) => h('div', { className: 'dsc-profile-card' },
-    h('strong', null, value), h('span', null, label), hint ? h('small', null, hint) : null);
-
+  // 本次打开固定一份目录快照，不在流式更新时反复拉取历史。
+  const [sessions, setSessions] = useState(null);
+  const snapshot = () => catalog.ids.flatMap(id => {
+    const row = catalog.byId[id];
+    return row && row.origin !== 'subagent' && !row.blank ? [{ id, origin: row.origin, parentId: row.parentId }] : [];
+  });
+  useEffect(() => {
+    if (sessions === null && (catalog.phase !== 'loading' || catalog.ids.length)) setSessions(snapshot());
+  }, [catalog, sessions]);
+  const [usage, setUsage] = useState(null);
+  useEffect(() => {
+    if (!sessions) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setUsage(null);
+    loadProfileUsage(ctx.remote.session, sessions, signal).then(result => {
+      if (!signal.aborted) setUsage(result);
+    }).catch(() => { if (!signal.aborted) setUsage({ read: 0 }); });
+    return () => controller.abort();
+  }, [ctx, sessions]);
+  const activity = usage?.activity ?? new Map();
+  const grid = buildProfileGrid(activity);
+  const streaks = buildProfileStreaks([...activity.keys()]);
+  const peak = Math.max(0, ...activity.values());
+  const missing = !usage ? '统计中…' : !usage.read && sessions?.length ? '读取失败' : '暂无记录';
+  const cost = value => !usage?.billed ? (usage?.requests ? '暂无定价' : missing)
+    : value > 0 && value < 0.01 ? '< ¥0.01' : '¥' + value.toFixed(2);
+  const wallet = rows => formatProfileMoney(rows, account.status === 'loading' ? '读取中…' : '未获取');
+  const metric = (label, value, hint) => h('div', { className: 'dsc-profile-card' },
+    h('span', null, label), h('strong', null, value), h('small', null, hint));
+  const link = (label, url) => h('a', { className: 'dsc-profile-link', href: url, target: '_blank', rel: 'noopener noreferrer' },
+    label, h(Icon, { name: 'arrowUpRight', size: 14 }));
+  const monthName = (week, index) => {
+    const day = week.find(item => item.key.endsWith('-01') && !item.future);
+    return day && index < grid.length - 1 ? (day.month + 1) + '月' : '';
+  };
+  const refreshAll = () => { setSessions(snapshot()); setRefresh(n => n + 1); };
+  const loaded = usage && usage.read > 0;
   return h('div', { className: 'dsc-ui dsc-profile' },
     h('header', { className: 'dsc-profile-head' },
-      h('span', { className: 'dsc-profile-avatar' }, account.profile?.avatarUrl ? h('img', { src: account.profile.avatarUrl, alt: '', onError: event => { event.currentTarget.remove(); } }) : h(Icon, { name: 'chat', size: 30 })),
-      h('span', { className: 'dsc-profile-identity' },
-        h('strong', null, account.profile?.name || '未登录')),
-      ),
-    account.status === 'loading' && h('p', { className: 'dsc-profile-note' }, '正在读取账号信息…'),
-
-    h('section', { className: 'dsc-profile-stats' },
-      card('Token 消耗', '—'),
-      card('使用峰值', String(peak), '个会话/天'),
-      card('最长任务用时', '—'),
-      card('总消耗金额', '—'),
-      card('本月消耗金额', '—')),
-    h('p', { className: 'dsc-profile-note' },
-      'Token、任务用时与消费金额由 DeepSeek 平台统计',
-      h('button', { type: 'button', className: 'dsc-profile-link', onClick: () => { if (typeof window !== 'undefined') window.open(PLATFORM_USAGE_URL, '_blank', 'noopener'); } }, '打开平台用量页')),
-
-    h('section', { className: 'dsc-profile-stats is-secondary' },
-      card('充值余额', formatProfileMoney(account.wallets)),
-      card('赠送余额', formatProfileMoney(account.bonus)),
-      card('会话总数', String(sessions.length)),
-      card('活跃天数', String(activeDays)),
-      card('连续天数', String(streaks.current), `最长 ${streaks.longest} 天`)),
-
+      h('span', { className: 'dsc-profile-avatar' }, account.profile?.avatarUrl
+        ? h('img', { src: account.profile.avatarUrl, alt: '' }) : h(Icon, { name: 'chat', size: 24 })),
+      h('div', { className: 'dsc-profile-identity' },
+        h('strong', null, account.profile?.name || (account.status === 'loading' ? '正在读取账号…' : '本地用量')),
+        h('span', null, 'DeepSeek Harness')),
+      h('div', { className: 'dsc-wallets' },
+        h('div', null, h('span', null, '充值余额'), h('strong', null, wallet(account.wallets))),
+        h('div', null, h('span', null, '赠送余额'), h('strong', null, wallet(account.bonus))))),
     h('section', { className: 'dsc-profile-block' },
-      h('div', { className: 'dsc-profile-block-title' }, '使用活动'),
-      h('div', { className: 'dsc-profile-heatmap', role: 'img', 'aria-label': `近 ${PROFILE_MONTHS} 个月会话活动` },
+      h('div', { className: 'dsc-profile-title' }, h('h2', null, '本机用量'),
+        h('button', { type: 'button', onClick: refreshAll, className: 'dsc-profile-refresh', disabled: !usage,
+          'aria-label': '刷新用量', title: '刷新用量' }, h(IconRefreshOutlineRegular, { size: 15 }))),
+      h('div', { className: 'dsc-profile-stats', 'aria-live': 'polite' },
+        metric('Token 消耗', usage?.requests ? usage.tokens.toLocaleString('zh-CN') : missing,
+          usage?.prompt ? '缓存命中 ' + (100 * usage.hit / usage.prompt).toFixed(1) + '%' : '含输入与输出'),
+        metric('最长任务用时', usage?.longest != null ? bodyDuration(usage.longest) : missing, '按已结束的回合统计'),
+        metric('本月预估费用', cost(usage?.monthly), '本月 1 日至今'),
+        metric('累计预估费用', cost(usage?.amount), usage?.requests ? '已计价 ' + usage.billed + ' / ' + usage.requests + ' 次' : '按可计价的模型统计')),
+      h('div', { className: 'dsc-profile-note' },
+        h('span', null, '按 ', link('公开单价', 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing/'),
+          ' 估算模型费用，实际扣费以平台账单为准。'),
+        link('查看平台用量', PLATFORM_USAGE_URL)),
+      usage && usage.read < sessions.length && h('p', { className: 'dsc-profile-warning', role: 'status' },
+        '已统计 ' + usage.read + ' / ' + sessions.length + ' 个会话。分支和读取失败的会话未计入。')),
+    h('section', { className: 'dsc-profile-block dsc-profile-activity' },
+      h('div', { className: 'dsc-profile-title' }, h('h2', null, '使用活动'), h('span', null, '近 12 个月')),
+      h('div', { className: 'dsc-profile-summary' },
+        [['会话总数', sessions?.length], ['活跃天数', activity.size], ['连续天数', streaks.current],
+          ['最长连续', streaks.longest], ['单日会话峰值', peak]].map(([name, n], i) =>
+          h('span', { key: name }, name, h('b', null, (i === 0 ? n != null : loaded || sessions?.length === 0) ? n : usage ? '未获取' : '…')))),
+      h('div', { className: 'dsc-profile-heatmap', role: 'img', 'aria-label': '近 12 个月每日活跃会话数' },
         grid.map((week, index) => h('div', { key: index, className: 'dsc-profile-week' },
+          h('span', { className: 'dsc-profile-month' }, monthName(week, index)),
           week.map(day => h('span', {
             key: day.key,
             className: 'dsc-profile-day' + (day.future ? ' is-future' : ''),
             'data-level': day.count === 0 ? 0 : day.count <= 1 ? 1 : day.count <= 3 ? 2 : day.count <= 6 ? 3 : 4,
-            title: `${day.key} · ${day.count} 个会话`
+            title: day.future ? undefined : day.key + ' · ' + day.count + ' 个会话'
           }))))),
       h('div', { className: 'dsc-profile-heatmap-meta' },
-        h('span', null, `活跃 ${activeDays} 天 · 共 ${sessions.length} 个会话`),
-        h('span', { className: 'dsc-profile-legend' }, '少', [0, 1, 2, 3, 4].map(level => h('i', { key: level, 'data-level': level })), '多'))),
-
-  );
+        h('span', null, '按每天发起任务的会话数统计，同一会话当天只计一次。'),
+        h('span', { className: 'dsc-profile-legend' }, '少', [0, 1, 2, 3, 4].map(level => h('i', { key: level, 'data-level': level })), '多'))));
 }
