@@ -11,7 +11,7 @@
 
 </div>
 
-![Workspace preview](assets/screenshots/01-home.png)
+![Light workspace with a project sidebar and model and permission selectors](assets/screenshots/01-home.png)
 
 ## Highlights
 
@@ -19,21 +19,22 @@
 | --- | --- |
 | Workspace | Codex-inspired navigation, collapsible sidebar, project and conversation management, and model controls. |
 | Appearance | 30 bundled theme palettes, light/dark/system modes, presets, custom colors, fonts, density and sidebar width. |
-| Personal dashboard | Wallet balances, reported token usage, longest completed turn, estimated monthly and total model costs, and a 12-month heatmap. See the platform for actual charges. |
+| Personal dashboard | View balances, local token usage, cache hit rates and 12 months of activity. Cost estimates cover locally recorded requests with known prices. Check your platform bill for actual charges. |
 | Remote workspace | Theme and layout integration for dsh-remote. |
 | Conversation experience | Turn duration, collapsible progress, smooth streaming, Markdown and code blocks. |
 
 <p align="center">
-  <img src="assets/screenshots/02-profile.png" width="48%" alt="Personal dashboard" />
-  <img src="assets/screenshots/03-appearance-themes.png" width="48%" alt="Theme selection" />
+  <a href="assets/screenshots/03-appearance-themes.png"><img src="assets/screenshots/03-appearance-themes.png" width="48%" alt="Theme palettes and custom accent, background and text colors" /></a>
+  <a href="assets/screenshots/04-appearance.png"><img src="assets/screenshots/04-appearance.png" width="48%" alt="Appearance settings for light and dark modes, density and sidebar width" /></a>
 </p>
+<p align="center"><sub>Theme palettes and appearance settings. Select an image to see it at full size.</sub></p>
 
 ## Getting started
 
 Windows ZIP installation is recommended:
 
 1. Download the enhanced ZIP from [Releases](https://github.com/zianyx6/DSH-Codex-Style/releases/latest).
-2. Fully close DSH and extract the archive.
+2. Quit DSH from the system tray and extract the archive.
 3. Run `install.cmd` with Node.js 20 or later installed.
 4. Restart DSH.
 
